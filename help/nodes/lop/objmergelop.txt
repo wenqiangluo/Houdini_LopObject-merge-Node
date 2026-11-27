@@ -1,0 +1,145 @@
+#type: node
+#context: lop
+#internal: objmergelop
+
+= Object Merge LOP（物体合并 LOP） =
+
+"""把一个 LOP、SOP 或 OBJ 几何节点的内容合并到当前 USD Stage。"""
+
+== 概述 ==
+
+Object Merge LOP 类似 SOP 的 Object Merge，但工作于 Solaris `/stage` 中。节点没有输入端，只有一个输出端，适合作为 Stage 的起始节点，或通过 Source 引用其他节点。
+
+Source 支持以下类型：
+
+* LOP：读取 Source LOP 的 USD Stage，并以独立 Layer 合并到当前 Stage。
+* SOP：使用 Houdini 原生 SOP Import 功能导入 Display SOP，保留 USD 类型、SOP 层级和 packed primitive 结构。
+* OBJ 几何对象：导入对象的 Display SOP，同时保留对象层级和变换。
+* OBJ 网络或 Subnet：递归导入其中的几何对象及其 Display SOP。
+
+== 输入和输出 ==
+
+* 输入：无。
+* 输出：合并或导入后的 USD Stage。
+
+该节点不读取上游输入 Stage。需要与其他 Stage 合并时，请在其后方使用 Merge LOP。
+
+== 参数 ==
+
+在 Solaris `/stage` 网络编辑器中按 `Tab`，可从 `Xr Toolkit` 节点创建菜单中找到 Object Merge LOP。参数面板包含 Source、Primitives、Import Path Prefix 和 Sublayer Style。
+
+Source LOP / SOP:
+    #channels: /sourcelop
+    要读取或导入的节点路径。使用参数右侧的原生节点选择按钮，可以选择 LOP、SOP 和 OBJ 节点。
+
+    可以填写绝对路径，例如 `/obj/geo1/OUTPUT`、`/obj/geo1` 或 `/stage/lop1`，也可以填写相对于当前节点所在网络的路径。
+
+Primitives:
+    #channels: /primitives
+    当 Source 为 LOP 时，该参数是 USD Primitive 路径或原生 Prim Pattern，用于筛选 Source Stage 中要保留的内容。
+
+    当 Source 为 SOP 或 OBJ 时，该参数是导入内容在输出 Stage 中的目标绝对 USD 路径。关闭 Import Path Prefix 后使用此参数；留空时默认使用 `/` 加上 Source 节点名称。
+
+    参数右侧按钮与 Configure Primitives 的行为一致，可在 Scene Viewer 或 Scene Graph Tree 中选择路径。菜单提供 Houdini 原生 Prim Pattern 预设。
+
+Import Path Prefix:
+    #channels: /enable_pathprefix /pathprefix
+    默认启用，默认文本为 `/$OS`，会展开为当前 Object Merge LOP 节点的名称，例如 `/objmergelop1`。启用后，使用 Path Prefix 作为 SOP 或 OBJ 的导入目标路径，效果与原生 SOP Import 的 Import Path Prefix 相同。关闭后使用 Primitives 中的目标路径。Path Prefix 必须是绝对 USD 路径。
+
+Sublayer Style:
+    #channels: /copycontents
+    控制 SOP 或 OBJ 导入所使用的 USD Layer，默认值与当前 Houdini 版本的原生 SOP Import 一致：Houdini 21 为 `off`，Houdini 22 为 `merge`。
+
+    * `Add SOP Layer As New Sublayer`（`off`）：为每个导入的 SOP 保留独立 Layer，并作为子层添加到 Stage。
+    * `Merge SOP Layer Into Existing Active Layer`（`merge`）：把导入内容合并到导入前的活动 Layer，保留该 Layer 中已有的 Prim 和字段。
+    * `Copy SOP Layer Into New Active Layer`（`on`）：把全部导入内容复制到一个新的活动 Layer，并将该 Layer 作为最强子层添加。
+
+    后两种模式会在完整 OBJ 层级导入结束后统一合并，因此一个 OBJ Subnet 的多个几何子节点可以共享同一个目标 Layer。LOP Source 始终作为独立 Layer 添加，不受此参数影响。
+
+== Source 为 LOP ==
+
+LOP Source 会先读取其 Cooked Stage，再根据 Primitives 筛选，最后作为 Layer 添加到当前 Stage。
+
+支持的写法包括：
+
+* 绝对路径：`/pig/geo/shape/PigFace`
+* 多个路径：`/pig/geo/shape/PigFace /pig/geo/shape/PigBody`
+* 类型匹配：`%type:Mesh`
+* 原生通配和 Prim Pattern：`*`、`/geo/*` 等
+* 显式 Instance Proxy 路径，例如 `/Instance/Body`
+
+筛选不存在的绝对路径时，节点会报告错误。使用原生预设菜单可以快速输入常用 Pattern。
+
+== Source 为 SOP 或 OBJ ==
+
+SOP 和 OBJ 几何统一通过 Houdini 原生 SOP Import 转换，不会把所有面强行合并成一个 Mesh。
+
+导入结果会保留：
+
+* 多边形 Mesh 和 Mesh 层级。
+* Sphere 等解析几何对应的 USD 类型。
+* NURBS Curve 对应的 BasisCurves。
+* Packed primitive 的路径、Xform 层级、Prototypes 和 Native Instances。
+* SOP 的 `path` 和 `name` 属性所形成的层级。
+
+默认 `off` 模式下，每个导入的 SOP 内容使用独立的 USD Layer。Layer Stack 中可以看到带有 `SDF_FORMAT_ARGS` 的 SOP Layer，类似于原生 SOP Import 的 `Add SOP Layer As New Sublayer` 模式。默认 `merge` 模式下，这些临时 SOP Layer 会合并到当前活动 Layer，并从 Layer Stack 中移除；选择 `on` 则复制到一个新的活动 Layer。
+
+例如，一个 packed Box 的 SOP 路径为 `/asset/box`，目标路径为 `/Imported` 时，输出结构类似：
+
+{{{
+/Imported
+/Imported/asset
+/Imported/asset/box
+/Imported/asset/Prototypes
+/Imported/asset/Prototypes/box
+/Imported/asset/Prototypes/box/mesh_0
+}}}
+
+其中 `box` 是 instanceable Xform，原型 Mesh 位于 `Prototypes` 下。
+
+== OBJ 层级和变换 ==
+
+直接选择 `/obj/geo1` 时，目标路径会创建一个 Xform，并应用该 OBJ 的世界变换；Display SOP 的原生 USD 结构位于该 Xform 下。
+
+选择 OBJ Subnet 时，Subnet 根节点保留世界变换，子对象使用相对于父对象的局部变换。这样组合后的世界位置与源 OBJ 层级一致。
+
+选择 `/obj` 时，会导入其中的几何对象及其子层级。没有几何的 Transform Null 等对象仍可作为层级 Xform 保留。
+
+当目标路径为 `/` 时，OBJ 世界变换会应用到导入的根 Prim，而不是创建一个额外的根 Xform。
+
+== 示例 ==
+
+合并另一个 LOP：
+
+1. 在 `/stage` 中创建 Object Merge LOP。
+2. 将 Source LOP / SOP 设置为 `/stage/source_lop`。
+3. Primitives 留空可保留完整 Source Stage。
+4. 如果只需要部分内容，可填写 `/Asset` 或 `%type:Mesh`。
+
+导入 SOP：
+
+1. 将 Source LOP / SOP 设置为 `/obj/geo1/OUTPUT`。
+2. Import Path Prefix 默认已启用；可将 `/$OS` 改为 `/Imported/geo1`，或关闭它并在 Primitives 中填写该路径。
+3. 输出 Stage 中会出现目标路径及其原生 SOP 层级。
+4. Sublayer Style 的默认值与当前版本的原生 SOP Import 一致；也可选择 `merge` 或 `on` 将导入内容放入单一目标 Layer。
+
+导入 OBJ：
+
+1. 将 Source LOP / SOP 设置为 `/obj/geo1`。
+2. 使用默认的 Import Path Prefix，或修改为目标路径 `/Imported/geo1`。
+3. 输出会保留 OBJ 世界变换和 Display SOP 的 packed/Mesh 结构。
+
+== 注意事项 ==
+
+* Source 不能引用 Object Merge LOP 自身。
+* SOP 和 OBJ Source 的 Primitives 必须是绝对 USD 路径；相对路径会报告错误。
+* SOP 或 OBJ Source 没有有效 Display Geometry 时，节点会报告错误。
+* 节点会跟踪 Source 几何、对象变换和上游依赖的变化并自动重新 Cook。
+* 修改 Source 参数或 Primitives 后，Scene Graph Tree 和 Layer Stack 会显示新的合并结果。
+
+@related
+
+- [Node:sop/objectmerge]
+- [Node:lop/sopimport]
+- [Node:lop/configureprimitive]
+- [Node:lop/merge]

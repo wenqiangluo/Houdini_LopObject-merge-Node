@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100" version="1.1" baseProfile="tiny">
+  <title>LOP_objmergelop.icon</title>
+  <desc>A SOP object flowing into a layered USD stage.</desc>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="5">
+    <g stroke="#f5b85a">
+      <path d="M10 34 27 24 43 35 27 46Z" fill="#f5b85a" fill-opacity=".18"/>
+      <path d="M10 34v27l17 12V46Z" fill="#f5b85a" fill-opacity=".08"/>
+      <path d="M27 46v27l16-11V35Z" fill="#f5b85a" fill-opacity=".14"/>
+    </g>
+    <path d="M47 50h9" stroke="#edf4f7"/>
+    <path d="m52 44 6 6-6 6" stroke="#edf4f7"/>
+    <g stroke="#63d7e8">
+      <path d="m57 26 17-9 16 9-17 10Z" fill="#63d7e8" fill-opacity=".18"/>
+      <path d="m57 45 17-9 16 9-17 10Z" fill="#63d7e8" fill-opacity=".12"/>
+      <path d="m57 64 17-9 16 9-17 10Z" fill="#63d7e8" fill-opacity=".18"/>
+      <path d="M57 26v10m33-10v10M57 45v10m33-10v10M57 64v10m33-10v10" opacity=".65"/>
+    </g>
+  </g>
+</svg>
